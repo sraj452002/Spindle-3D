@@ -33,7 +33,7 @@ export function TopBar() {
   return (
     <header className="topbar">
       <Menu id="app" className="appmenu" icon={<I.app size={17} />} label="" items={[
-        { head: 'Machine to 3D 1.0' },
+        { head: 'Spindle 3D 1.0' },
         ...fileItems(st),
         { sep: true },
         { label: 'Undo', icon: 'rotate', kbd: 'Ctrl Z', disabled: !past, onClick: () => st().undo() },

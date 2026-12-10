@@ -1,4 +1,7 @@
-# Machine to 3D
+# Spindle 3D
+
+**Film it. Scan it. Train on it.**
+
 
 Turn a machinery video into a 3D model, then use it to measure, 3D-print, view in AR, and train people with an interactive assessment. The interface is a dark, Blender-style editor built in React and three.js. No GPU needed: the 3D reconstruction runs in the cloud.
 
@@ -69,6 +72,8 @@ Local development with functions: `npx netlify dev`.
 ## Run it
 
 ```bash
+git clone https://github.com/sraj452002/Spindle-3D.git
+cd Spindle-3D
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # static site in dist/
