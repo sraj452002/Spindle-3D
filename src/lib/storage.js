@@ -143,10 +143,16 @@ export async function listAttempts(all) {
   return vs.map((r) => ({ ...r, who: r.who || 'You' }))
 }
 
+const ALLOWED = /\.(gif|png|jpe?g|webp|mp4|webm|txt|json|md|csv|html|svg|pdf|xlsx|zip|docx|pptx)$/i
 export async function download(filename, blob) {
   if (hasClaude()) {
     const d = await use('downloads')
     if (!d) throw { code: 'unavailable' }
+    if (!ALLOWED.test(filename)) { // e.g. .dxf: the artifact viewer only saves common types, so wrap it
+      const JSZip = (await import('jszip')).default, z = new JSZip()
+      z.file(filename, blob)
+      return d.save({ filename: filename.replace(/\.[^.]+$/, '') + '.zip', data: await z.generateAsync({ type: 'blob' }) })
+    }
     return d.save({ filename, data: blob })
   }
   const u = URL.createObjectURL(blob), a = document.createElement('a')

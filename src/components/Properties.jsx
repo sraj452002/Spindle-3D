@@ -3,7 +3,9 @@ import { useState } from 'react'
 import { useApp } from '../store.js'
 import { cache, exportZip, rotAngle } from '../lib/models.js'
 import { putClip, download, dlMsg, getMode } from '../lib/storage.js'
-import { Area, EditorBtn, Panel, Prop, TextField, NumField, Check, Btn, ClipVideo } from './ui.jsx'
+import { Area, EditorBtn, Panel, Prop, TextField, NumField, Check, Btn, ClipVideo, Seg } from './ui.jsx'
+import { sliceWorld, chain, toDXF } from '../lib/cad.js'
+import { fname } from '../lib/models.js'
 import { I } from './icons.jsx'
 import { addQuestion, fmtMm } from './Viewport.jsx'
 
@@ -192,12 +194,53 @@ function ExportTab() {
         <Prop label=""><Btn primary icon="download" onClick={run}>Export STL + GLB</Btn></Prop>
         {msg && <p className="ptext dim" role="status">{msg}</p>}
       </Panel>
+      <SectionPanel />
+      <Panel title="Web Viewer and AR">
+        <p className="ptext">Look at the model full screen, and on a phone place it in the room at real size.</p>
+        <Prop label=""><Btn icon="camera" onClick={() => useApp.setState({ arOpen: true })}>View in AR</Btn></Prop>
+      </Panel>
       <Panel title="Video Frames" open={false}>
         <p className="ptext">To save the sharpest frames of a video for a photo scan, use the Video workspace.</p>
         <Prop label=""><Btn icon="film" onClick={() => useApp.getState().setWorkspace('video')}>Open Video workspace</Btn></Prop>
       </Panel>
       <Panel title="Storage" open={false}><p className="ptext dim">{getMode() === 'cloud' ? 'Machines are shared with everyone you share this app with.' : 'Machines are saved in this browser (IndexedDB).'}</p></Panel>
     </>
+  )
+}
+
+const RANGE = (lay, axis) => { const s = lay.size; return axis === 'x' ? [-s.x / 2, s.x / 2] : axis === 'y' ? [-s.y / 2, s.y / 2] : [0, s.z] }
+
+/** Cut the model with a plane and save the outline as DXF for CAD. */
+function SectionPanel() {
+  const m = useApp((s) => s.cur()), lay = useApp((s) => s.lay), sec = useApp((s) => s.section), info = useApp((s) => s.sectionInfo)
+  const [msg, setMsg] = useState('')
+  if (!lay) return null
+  const k = m.mm || 1, unit = m.mm ? 'mm' : 'u'
+  const cur = sec || { axis: 'z', value: lay.size.z / 2, on: false }
+  const setSec = (p) => useApp.setState({ section: { ...cur, ...p } })
+  const [lo, hi] = RANGE(lay, cur.axis)
+  const exportDxf = async () => {
+    const obj = cache.get(m.id)
+    if (!obj) return
+    const lines = chain(sliceWorld(obj, cur.axis, cur.value), cur.axis, lay.diag * 1e-5)
+    if (!lines.length) { setMsg('The plane doesn’t cross the model here'); return }
+    setMsg('Ready, confirm the download')
+    try {
+      await download(`${fname(m.name)} section ${cur.axis.toUpperCase()} ${Math.round(cur.value * k)}${unit}.dxf`, new Blob([toDXF(lines, k)], { type: 'application/dxf' }))
+      setMsg(`Saved ${lines.length} outline${lines.length === 1 ? '' : 's'}${m.mm ? ' in millimetres' : '. Set the scale for millimetres'}.`)
+    } catch (e) { setMsg(e && e.code ? dlMsg(e) : 'Could not save the DXF') }
+  }
+  return (
+    <Panel title="Section to CAD (DXF)">
+      <p className="ptext">Slice the scan with a plane and save the outline. Import the DXF into Fusion, SolidWorks, FreeCAD or AutoCAD to trace or extrude real parts. The STL above also imports into CAD as a mesh.</p>
+      <Prop label="Plane"><Seg value={cur.axis} onChange={(a) => { const [l, h] = RANGE(lay, a); setSec({ axis: a, value: (l + h) / 2, on: true }) }} options={[{ v: 'x', label: 'X' }, { v: 'y', label: 'Y' }, { v: 'z', label: 'Z' }]} /></Prop>
+      <Prop label="Position"><NumField value={cur.value * k} unit={unit} step={(hi - lo) * k / 100} min={lo * k} max={hi * k} digits={m.mm ? 1 : 3} onCommit={(v) => setSec({ value: v / k, on: true })} /></Prop>
+      <Prop label=""><input type="range" className="slider" min={lo} max={hi} step={(hi - lo) / 400} value={cur.value} onChange={(e) => setSec({ value: +e.target.value, on: true })} aria-label="Section position" /></Prop>
+      <Prop label=""><Check checked={cur.on} onChange={(on) => setSec({ on })} label="Show in viewport" /></Prop>
+      {cur.on && info && <Prop label="Outline"><div className="ro">{info.count ? `${info.count} line${info.count === 1 ? '' : 's'} · ${(info.w * k).toFixed(m.mm ? 0 : 3)} × ${(info.h * k).toFixed(m.mm ? 0 : 3)} ${unit}` : 'No cut here'}</div></Prop>}
+      <Prop label=""><Btn primary icon="download" onClick={exportDxf}>Export DXF</Btn></Prop>
+      {msg && <p className="ptext dim" role="status">{msg}</p>}
+    </Panel>
   )
 }
 

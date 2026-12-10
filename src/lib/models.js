@@ -3,10 +3,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js'
+import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js'
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 
-export const FORMATS = ['glb', 'gltf', 'obj', 'stl', 'ply']
+export const FORMATS = ['glb', 'gltf', 'obj', 'stl', 'ply', 'zip']
 export const cache = new Map() // machine id -> Object3D
 const ORIG = new WeakMap() // mesh -> its own material
 const BOX = new WeakMap() // object -> local bounding box
@@ -15,6 +16,7 @@ const grey = () => new THREE.MeshStandardMaterial({ color: 0xa9b1b6, roughness: 
 const withVertexColors = (m) => { m.vertexColors = true; m.color.set(0xffffff); return m }
 
 export async function parseModel(buf, fmt) {
+  if (fmt === 'zip') return (await parseZip(buf)).obj
   if (fmt === 'glb' || fmt === 'gltf') return (await new GLTFLoader().parseAsync(buf, '')).scene
   if (fmt === 'obj') {
     const o = new OBJLoader().parse(new TextDecoder().decode(buf))
@@ -43,6 +45,35 @@ export async function parseModel(buf, fmt) {
     return new THREE.Points(g, new THREE.PointsMaterial({ size: 0.01, vertexColors: col, color: col ? 0xffffff : 0xa9b1b6 }))
   }
   throw new Error('format')
+}
+
+/** A scanning service's ZIP: GLB, GLTF with its files, OBJ + MTL + textures, STL or PLY (meshes preferred over splats). */
+export async function parseZip(buf) {
+  const JSZip = (await import('jszip')).default
+  const zip = await JSZip.loadAsync(buf)
+  const files = Object.values(zip.files).filter((f) => !f.dir && !f.name.includes('__MACOSX') && !f.name.split('/').pop().startsWith('.'))
+  const by = (ext) => files.filter((f) => f.name.toLowerCase().endsWith('.' + ext)).sort((a, b) => a.name.length - b.name.length)
+  const glb = by('glb')[0]
+  if (glb) return { obj: await parseModel(await glb.async('arraybuffer'), 'glb'), inner: 'glb' }
+  const urls = new Map()
+  for (const f of files) {
+    if (/\.(gltf|obj|mtl)$/i.test(f.name)) continue
+    urls.set(f.name.split('/').pop().toLowerCase(), URL.createObjectURL(await f.async('blob')))
+  }
+  const manager = new THREE.LoadingManager()
+  manager.setURLModifier((u) => { const k = decodeURIComponent(String(u).split(/[\\/]/).pop().split('?')[0]).toLowerCase(); return urls.get(k) || u })
+  const gltf = by('gltf')[0]
+  if (gltf) return { obj: (await new GLTFLoader(manager).parseAsync(await gltf.async('string'), '')).scene, inner: 'gltf' }
+  const objF = by('obj')[0]
+  if (objF) {
+    const loader = new OBJLoader(manager), mtl = by('mtl')[0]
+    if (mtl) { const mats = new MTLLoader(manager).parse(await mtl.async('string'), ''); mats.preload(); loader.setMaterials(mats) }
+    const o = loader.parse(await objF.async('string'))
+    if (!mtl) o.traverse((c) => { if (c.isMesh) c.material = grey() })
+    return { obj: o, inner: 'obj' }
+  }
+  for (const e of ['stl', 'ply']) { const f = by(e)[0]; if (f) return { obj: await parseModel(await f.async('arraybuffer'), e), inner: e } }
+  throw new Error('No 3D model found in the ZIP')
 }
 
 /** Record materials and the local box once, before the object is mounted. */
@@ -96,6 +127,16 @@ export async function exportZip(m, obj) {
     questions: m.mcq.map((q) => ({ question: q.q, answers: q.opts, correct: q.opts[q.ans] })),
   }, null, 2))
   return { blob: await zip.generateAsync({ type: 'blob' }), mesh, name: `${base} 3D files.zip` }
+}
+
+/** GLB (Y up, metres when the scale is set) for the AR viewer. */
+export async function exportGLB(m, obj) {
+  const c = obj.clone(true), src = [], dst = []
+  obj.traverse((x) => src.push(x)); c.traverse((x) => dst.push(x))
+  dst.forEach((x, i) => { if (x.isMesh && ORIG.has(src[i])) x.material = ORIG.get(src[i]) })
+  const g = new THREE.Group()
+  g.rotation.x = rotAngle(m.rot) - Math.PI / 2; g.scale.setScalar(m.mm ? m.mm / 1000 : 1); g.add(c); g.updateMatrixWorld(true)
+  return new Blob([await new GLTFExporter().parseAsync(g, { binary: true })], { type: 'model/gltf-binary' })
 }
 
 /* ---------------- sample machine (authored Y-up, metres) ---------------- */

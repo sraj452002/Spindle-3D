@@ -6,6 +6,7 @@ import { fname } from '../lib/models.js'
 import { Area, EditorBtn, Panel, Btn } from './ui.jsx'
 import { TimelineView } from './Timeline.jsx'
 import { I } from './icons.jsx'
+import ScanPanel from './ScanPanel.jsx'
 
 const STEPS = [
   ['Switch the machine off', 'Moving parts smear in a 3D scan. Keep videos of it running for part clips.'],
@@ -75,13 +76,14 @@ export default function VideoWorkspace() {
             </ul>
           </Panel>
           {res && <Panel title="Filming Checklist" open={false}><ul className="checks">{STEPS.map(([b, s], i) => <li key={i}><span className="cki num">{i + 1}</span><div><b>{b}</b><span>{s}</span></div></li>)}</ul></Panel>}
-          <Panel title="Frames for Photo Scan">
+          <ScanPanel v={v} res={res} file={file} busy={busy} setBusy={setBusy} />
+          <Panel title="Frames for Photo Scan" open={false}>
             <p className="ptext">Saves up to 100 of the sharpest frames, spread across the video, as JPGs in one ZIP.</p>
             <Btn primary icon="download" disabled={!res || busy} onClick={zip}>Download sharp frames</Btn>
             {zipMsg && <p className="ptext dim" role="status">{zipMsg}</p>}
           </Panel>
-          <Panel title="Next">
-            <p className="ptext">Send the video or frames to a 3D scanning service, then import the model.</p>
+          <Panel title="Scan It Yourself" open={false}>
+            <p className="ptext">Prefer the KIRI Engine or Polycam app? Upload the video or the frames ZIP there, then import the model (GLB, OBJ, STL, PLY or the ZIP they give you).</p>
             <Btn icon="folder" onClick={() => useApp.getState().setWorkspace('import')}>Go to Import</Btn>
           </Panel>
         </div>

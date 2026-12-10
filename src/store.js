@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import * as S from './lib/storage.js'
-import { SAMPLE, cache, parseModel, prep, FORMATS } from './lib/models.js'
+import { SAMPLE, cache, parseModel, prep, FORMATS, fname } from './lib/models.js'
+import { loadJobs, saveJobs, fetchModelZip } from './lib/scan.js'
 
 export const rid = () => Math.random().toString(36).slice(2, 10)
 const clone = (o) => JSON.parse(JSON.stringify(o))
@@ -48,6 +49,7 @@ export const useApp = create((set, get) => ({
   fly: null, fitKey: 0, viewCmd: null, diag: 1, lay: null,
   quiz: null, past: [], future: [],
   report: null, saveState: '', menu: null, dialog: null, loading: '',
+  section: null, sectionInfo: null, arOpen: false, scans: loadJobs(),
 
   cur: () => get().machines[get().curId],
   canEditCur: () => { const m = get().cur(); return !!m && (m.sample || m.unsaved || get().canEdit !== false) },
@@ -147,7 +149,7 @@ export const useApp = create((set, get) => ({
 
   async importModel(file, name) {
     const s = get(), ext = (file.name.split('.').pop() || '').toLowerCase()
-    if (!FORMATS.includes(ext)) { s.say('Use a GLB, GLTF, OBJ, STL or PLY file', 'error'); return false }
+    if (!FORMATS.includes(ext)) { s.say('Use a GLB, GLTF, OBJ, STL, PLY or ZIP file', 'error'); return false }
     set({ loading: 'Reading ' + file.name + '…' })
     let obj
     try { obj = prep(await parseModel(await file.arrayBuffer(), ext)) }
@@ -178,6 +180,24 @@ export const useApp = create((set, get) => ({
       set({ machines: ms }); if (get().curId === id) get().open('sample')
       get().say('Deleted ' + m.name)
     } catch { get().say('Could not delete ' + m.name, 'error') }
+  },
+
+  /* ---------- cloud scans ---------- */
+  addJob(j) { const scans = [j, ...get().scans.filter((x) => x.job !== j.job)]; set({ scans }); saveJobs(scans) },
+  updateJob(job, patch) { if (!get().scans.some((x) => x.job === job)) return; const scans = get().scans.map((x) => (x.job === job ? { ...x, ...patch } : x)); set({ scans }); saveJobs(scans) },
+  removeJob(job) { const scans = get().scans.filter((x) => x.job !== job); set({ scans }); saveJobs(scans) },
+  async importJob(job) {
+    const s = get(), j = s.scans.find((x) => x.job === job)
+    if (!j || j.state === 'importing') return
+    s.updateJob(job, { state: 'importing', error: '' })
+    try {
+      const r = await fetchModelZip(job, (p) => set({ loading: 'Downloading the 3D model ' + Math.round(p * 100) + '%' }))
+      set({ loading: '' })
+      if (r.tooLarge) { s.updateJob(job, { state: 'ready', tooLarge: true, modelUrl: r.modelUrl }); s.say('The model is over 20 MB: download the ZIP and drop it into Import'); return }
+      const ok = await get().importModel(new File([r.blob], fname(j.name) + '.zip', { type: 'application/zip' }), j.name)
+      if (ok) { s.updateJob(job, { state: 'imported', machineId: get().curId }); s.say('3D model ready: ' + j.name) }
+      else s.updateJob(job, { state: 'ready', error: 'Could not read the model' })
+    } catch (e) { set({ loading: '' }); s.updateJob(job, { state: 'ready', error: e.message || 'Download failed' }) }
   },
 
   /* ---------- assessment ---------- */

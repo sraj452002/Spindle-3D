@@ -1,6 +1,6 @@
 # Machine to 3D
 
-Turn a walk-around video of a machine into a 3D training model with tagged parts and an interactive assessment. The interface is a dark, Blender-style editor built in React and three.js.
+Turn a machinery video into a 3D model, then use it to measure, 3D-print, view in AR, and train people with an interactive assessment. The interface is a dark, Blender-style editor built in React and three.js. No GPU needed: the 3D reconstruction runs in the cloud.
 
 ![Layout workspace](docs/layout.png)
 
@@ -8,9 +8,9 @@ Turn a walk-around video of a machine into a 3D training model with tagged parts
 
 | Workspace | What you do there |
 |---|---|
-| **Video** | Open a machinery video. The app scores every sampled frame for sharpness, checks length, resolution and camera movement, and saves the 100 sharpest frames as a ZIP for a photo scan. Nothing is uploaded. |
-| **Import** | Import the 3D model you got back from a scanning service (GLB, GLTF, OBJ, STL or PLY, including Gaussian-splat PLY as a coloured point cloud). |
-| **Layout** | Tag parts on the model, set real-world scale from one known distance, measure, rotate scans upright, attach "running" video clips to parts, write multiple-choice questions, and export STL (mm, Z up) + GLB (metres) + a parts list. |
+| **Video** | Open a machinery video. The app scores every sampled frame for sharpness and checks length, resolution and camera movement. **Create 3D Model** then sends the sharpest frames (or the video) to KIRI Engine through the app's own server, follows the job, and imports the finished model by itself. For a **running machine**, it finds the repeating motion and picks frames where the moving parts line up, so they look still to the scanner. |
+| **Import** | Import a model from any scanning app: GLB, GLTF, OBJ (+MTL and textures), STL, PLY (including Gaussian-splat PLY as a coloured point cloud), or the ZIP the app gives you. |
+| **Layout** | Tag parts, set real-world scale from one known distance, measure, rotate scans upright, attach "running" video clips to parts, write multiple-choice questions. Export STL (mm, Z up) + GLB (metres) + a parts list, cut **sections to DXF** for CAD, and open the **web viewer / AR** view. |
 | **Assessment** | Trainees click each part on the model when asked ("Click the gearbox") and answer the multiple-choice questions, in random order, with a score and pass mark. |
 | **Results** | A spreadsheet of attempts: person, machine, score, pass or retry, date. |
 
@@ -31,10 +31,39 @@ The look is inspired by Blender's default theme. This project isn't affiliated w
 | T | Toggle the tool shelf |
 | Esc | Cancel the current tool |
 
-## Important limits
+## How each goal is covered
 
-* **Film the machine switched off.** Photogrammetry and Gaussian splatting need a static subject. Moving parts in a video of a running machine smear in the model. Keep running-machine videos as part clips instead.
-* **The 3D reconstruction runs on a scanning service**, not in this app, so no GPU is needed. Upload the video (or the sharp-frames ZIP) to a service such as [KIRI Engine](https://www.kiriengine.app/) or [Polycam](https://poly.cam/) and import the result. Automating this with a scanning API needs a small backend that holds your API key.
+| Goal | How |
+|---|---|
+| Read a machinery video | Frame-by-frame sharpness, length, resolution and camera-movement checks in the browser. |
+| Create the 3D model | Cloud photogrammetry (Photo Scan), featureless scan for shiny metal, or Gaussian splat + mesh, via KIRI Engine. Imports automatically. |
+| Machine running and camera moving | Steady repeating motion (shafts, flywheels, pistons, conveyors) is frozen by phase-locked frame picking, after cancelling camera movement. Irregular motion (robot arms, material flow) still smears: film those switched off. |
+| View / web | Blender-style viewport, plus a full-screen web viewer. |
+| Measure | Set scale from one known distance; measure any two points; dimensions in mm. |
+| CAD | STL in mm imports into CAD as a mesh; plane sections export as DXF outlines to trace or extrude. A fully parametric STEP model can't be made automatically from a scan. |
+| 3D printing | STL in millimetres, Z up. |
+| AR | "View in your space" on Android (WebXR / Scene Viewer) and iPhone/iPad (Quick Look), at real size once the scale is set. |
+| Interactive assessment | Find-the-part questions from tagged parts, multiple choice, pass mark, results sheet. |
+
+## Cloud scanning setup (Netlify + KIRI Engine)
+
+The scanning server is in `netlify/functions/`. Netlify functions can only take 6 MB per request, so the browser uploads frames or 4 MB video slices to Netlify Blobs, and a background function (15 minutes) sends them to KIRI Engine in one go.
+
+1. Get an API key at <https://www.kiriengine.app/api> (pay-per-use credits).
+2. Deploy this repo to Netlify (build `npm run build`, publish `dist`, functions in `netlify/functions`).
+3. In Netlify → **Project configuration → Environment variables**, add:
+   * `KIRI_API_KEY`: your key (scope: Functions).
+   * `SCAN_PASSCODE` (optional but recommended): anyone who opens the site could otherwise spend your credits. The app asks for it once.
+4. Redeploy. The Video workspace shows **Ready · N KIRI credits**.
+
+Endpoints: `GET /api/scan/health`, `POST /api/scan/chunk`, `POST /api/scan/start` (background), `GET /api/scan/status`, `GET /api/scan/model` (streams the ZIP; files over 20 MB get a direct link instead).
+
+Local development with functions: `npx netlify dev`.
+
+## Limits
+
+* KIRI's video upload takes up to 1920 × 1080 and 3 minutes; the sharp-frames method works with any video (20–300 frames).
+* Moving parts that don't repeat steadily smear in any scan.
 * Draco-compressed GLBs aren't decoded. Export without compression.
 
 ## Run it
@@ -46,9 +75,9 @@ npm run build      # static site in dist/
 npm run preview    # serve dist/
 ```
 
-`npm run build:single` makes one self-contained `dist-single/index.html` (used for the Claude artifact version).
+`npm run build:single` makes one self-contained `dist-single/index.html` (used for the Claude artifact version, which can't reach the scanning server).
 
-Deploy `dist/` to any static host (Netlify, Vercel, GitHub Pages, Cloudflare Pages).
+The app works on any static host, but automatic scanning needs the Netlify functions.
 
 ## Storage
 
@@ -62,13 +91,19 @@ To share between people outside Claude, replace the functions in `storage.js` wi
 ## Project layout
 
 ```
+netlify/
+  functions/              scan-health, scan-chunk, scan-start (background), scan-status, scan-model
+  lib/scan.mjs            shared helpers (KIRI calls, passcode, Blobs store)
+public/vendor/            <model-viewer> 4.4.0 (Apache-2.0)
 src/
   App.jsx                 workspaces
   store.js                app state (zustand), undo/redo, assessment logic
   styles.css              Blender-style theme
   lib/
-    models.js             loaders, sample machine, shading, STL/GLB export
-    video.js              frame sampling, sharpness, sharp-frames ZIP
+    models.js             loaders (incl. scan ZIPs), sample machine, shading, STL/GLB export
+    video.js              sharpness, sharp frames, running-machine phase locking
+    scan.js               client for the scanning server
+    cad.js                plane sections and DXF export
     storage.js            IndexedDB or Claude artifact storage
   components/
     Viewport.jsx          3D viewport, gizmo, tool shelf, part tags, camera
@@ -77,6 +112,8 @@ src/
     Timeline.jsx          timeline editor
     AssessPanel.jsx       trainee assessment
     VideoWorkspace.jsx    video check
+    ScanPanel.jsx         Create 3D Model, scan list, background watcher
+    ARView.jsx            web viewer and AR (<model-viewer>)
     ImportWorkspace.jsx   file-browser style import
     ResultsWorkspace.jsx  spreadsheet of results
     Chrome.jsx            top bar, menus, status bar, shortcuts
@@ -84,4 +121,4 @@ src/
     icons.jsx             icons
 ```
 
-Built with React 18, three.js, @react-three/fiber, @react-three/drei, zustand, JSZip and Vite.
+Built with React 18, three.js, @react-three/fiber, @react-three/drei, zustand, JSZip, &lt;model-viewer&gt;, Netlify Functions + Blobs and Vite.

@@ -5,6 +5,7 @@ import { OrbitControls, GizmoHelper, GizmoViewport, Html } from '@react-three/dr
 import { useApp, HINTS } from '../store.js'
 import { cache, prep, sampleObject, layoutFor, applyShading, parseModel, rotAngle } from '../lib/models.js'
 import { getModel } from '../lib/storage.js'
+import { sliceWorld, chain, bounds2D } from '../lib/cad.js'
 import { Area, EditorBtn, Menu, Seg, NumField, Btn } from './ui.jsx'
 import { I } from './icons.jsx'
 
@@ -89,6 +90,39 @@ function Helpers({ diag }) {
   )
 }
 
+/* ---------------- section plane (CAD) ---------------- */
+function SectionOverlay({ obj, lay, rot }) {
+  const sec = useApp((s) => s.section)
+  const [geo, setGeo] = useState(null)
+  useEffect(() => {
+    if (!sec || !sec.on || !obj || !lay) { setGeo(null); return }
+    const t = setTimeout(() => {
+      obj.updateWorldMatrix(true, true)
+      const segs = sliceWorld(obj, sec.axis, sec.value)
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs.flat()), 3))
+      setGeo((old) => { if (old) old.dispose(); return g })
+      const lines = chain(segs, sec.axis, lay.diag * 1e-5), b = bounds2D(lines)
+      useApp.setState({ sectionInfo: { count: lines.length, w: b ? b.w : 0, h: b ? b.h : 0 } })
+    }, 60)
+    return () => clearTimeout(t)
+  }, [sec, obj, lay, rot])
+  if (!sec || !sec.on || !lay) return null
+  const s = lay.size, pad = 1.15
+  const plane = sec.axis === 'z' ? { pos: [0, 0, sec.value], rot: [0, 0, 0], size: [s.x * pad, s.y * pad] }
+    : sec.axis === 'y' ? { pos: [0, sec.value, s.z / 2], rot: [Math.PI / 2, 0, 0], size: [s.x * pad, s.z * pad] }
+    : { pos: [sec.value, 0, s.z / 2], rot: [0, Math.PI / 2, 0], size: [s.z * pad, s.y * pad] }
+  return (
+    <>
+      <mesh position={plane.pos} rotation={plane.rot} renderOrder={5}>
+        <planeGeometry args={plane.size} />
+        <meshBasicMaterial color="#4772b3" transparent opacity={0.16} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      {geo && <lineSegments geometry={geo} renderOrder={11}><lineBasicMaterial color="#ffaf29" depthTest={false} /></lineSegments>}
+    </>
+  )
+}
+
 /* ---------------- camera: fit, fly to part, view commands ---------------- */
 function CameraRig({ lay, mroot }) {
   const { camera, size } = useThree(), controls = useThree((s) => s.controls)
@@ -168,6 +202,7 @@ function Scene() {
           </group>
         </group>
       )}
+      {obj && lay && <SectionOverlay obj={obj} lay={lay} rot={m.rot} />}
       <OrbitControls makeDefault enableDamping dampingFactor={0.14} />
       <CameraRig lay={lay} mroot={mroot} />
       <GizmoHelper alignment="top-right" margin={[62, 62]}>
@@ -301,7 +336,7 @@ export default function Viewport({ className = '' }) {
   return (
     <Area className={'a-vp ' + className} header={<Header />}>
       <div className="vp">
-        <Canvas dpr={[1, 2]} camera={{ fov: 40, near: 0.01, far: 1000, position: [5, -5, 4] }} gl={{ antialias: true }}
+        <Canvas frameloop={ws === 'layout' || ws === 'assess' ? 'always' : 'never'} dpr={[1, 2]} camera={{ fov: 40, near: 0.01, far: 1000, position: [5, -5, 4] }} gl={{ antialias: true }}
           onPointerMissed={(e) => { if (e.type !== 'click') return; const s = useApp.getState(); if (s.workspace === 'assess') { if (s.quiz && !s.quiz.ans && !s.quiz.done) s.say('Click on the machine itself') } else if (s.tool === 'select') s.select(null) }}>
           <color attach="background" args={[BG]} />
           <Scene />

@@ -76,6 +76,8 @@ a { color: #7fa3dc }
 .lws.assess { grid-template-columns: minmax(0, 1fr) 370px; grid-template-rows: minmax(0, 1fr) 96px; grid-template-areas: 'vp as' 'tl as' }
 .lws .a-vp { grid-area: vp } .lws .a-out { grid-area: out } .lws .a-props { grid-area: props } .lws .a-tl { grid-area: tl } .lws .a-assess { grid-area: as }
 .mtabs { display: none }
+/* kept mounted but out of sight in other workspaces, at full size, so the 3D view never resizes to zero */
+.lws.off { position: absolute; inset: 0; visibility: hidden; pointer-events: none; z-index: -1 }
 
 /* ---------- viewport ---------- */
 .vp { position: absolute; inset: 0; background: #3a3a3a; touch-action: none }
@@ -328,6 +330,7 @@ kbd { font: 11px Inter, sans-serif; background: #262626; border: 1px solid #444;
   .wstabs { margin-left: 4px }
   .scenesel select { max-width: 110px }
   .lws, .vws { display: flex; flex-direction: column; height: auto }
+  .lws.off { position: fixed; inset: 0; height: 100dvh; overflow: hidden }
   .lws .a-vp { height: 54vh; min-height: 300px; flex: none }
   .lws .mtabs { display: flex; order: 2; gap: 2px; background: var(--header); border-radius: 6px; padding: 3px }
   .mtabs button { flex: 1; height: 30px; border: 0; border-radius: 4px; background: none; color: #cfcfcf; display: flex; align-items: center; justify-content: center; gap: 6px }
@@ -353,3 +356,24 @@ kbd { font: 11px Inter, sans-serif; background: #262626; border: 1px solid #444;
   .toolbar button { width: 38px; height: 38px }
   .orow { height: 28px } .uirow { height: 28px }
 }
+
+/* ---------- cloud scan, section, AR ---------- */
+code { font: 11px ui-monospace, Menlo, monospace; background: #1f1f1f; padding: 1px 4px; border-radius: 3px }
+.okdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 4px }
+.sel.wide { width: 100% }
+.motion { display: grid; gap: 4px; padding: 6px 8px; background: #2f2f2f; border-radius: 4px }
+.stage { background: #2f2f2f; border-radius: 4px; padding: 6px 8px }
+.scans { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px }
+.scans li { background: #2f2f2f; border-radius: 4px; padding: 6px 8px; display: grid; gap: 3px }
+.scans .oprow { flex-wrap: wrap; margin-top: 3px }
+.scan-h { display: flex; align-items: center; gap: 8px; justify-content: space-between }
+.scan-h b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pill { font-size: 10.5px; padding: 1px 7px; border-radius: 9px; background: var(--widget); white-space: nowrap }
+.pill.ready, .pill.imported { background: #3c7a34 } .pill.failed, .pill.error { background: #a8392f } .pill.processing, .pill.queued, .pill.sending, .pill.starting, .pill.uploading, .pill.importing { background: var(--sel) }
+.err { color: #ffb3a8 }
+.slider { width: 100%; accent-color: var(--sel-h) }
+.arbox { width: min(760px, 100%); background: var(--area); border: 1px solid #2c2c2c; border-radius: 8px; overflow: hidden; box-shadow: 0 10px 30px #000c }
+.arhead { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 10px; background: var(--header) }
+.arwait { height: min(62vh, 560px); display: grid; place-items: center; color: var(--dim); background: #3a3a3a }
+.arnote { padding: 0 12px } .arrow { padding: 0 12px 12px; justify-content: flex-end }
+.arbtn { position: absolute; right: 12px; bottom: 12px; height: 30px }
