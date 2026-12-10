@@ -1,0 +1,28 @@
+{
+  "name": "machine-to-3d",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Turn a walk-around machinery video into a 3D training model with tagged parts and an interactive assessment. Blender-style React UI.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:single": "vite build --mode single",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@react-three/drei": "9.117.3",
+    "@react-three/fiber": "8.17.10",
+    "idb-keyval": "6.2.1",
+    "jszip": "3.10.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "three": "0.170.0",
+    "zustand": "4.5.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "4.3.4",
+    "vite": "5.4.11",
+    "vite-plugin-singlefile": "2.0.3"
+  }
+}
